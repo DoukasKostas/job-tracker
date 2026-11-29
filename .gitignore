@@ -1,0 +1,19 @@
+# Java / Maven
+target/
+*.class
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# OS
+.DS_Store
+
+# Node (για το React αργότερα)
+node_modules/
+dist/
+
+# Env files
+.env
