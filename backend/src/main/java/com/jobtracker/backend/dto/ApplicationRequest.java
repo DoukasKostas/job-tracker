@@ -1,5 +1,6 @@
 package com.jobtracker.backend.dto;
 
+import com.jobtracker.backend.model.Source;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -14,5 +15,7 @@ public record ApplicationRequest(
     BigDecimal salaryMax,
     @NotNull Long statusId,
     LocalDate appliedDate,
-    String generalNotes
+    String generalNotes,
+    Source source,
+    LocalDate statusChangedAt // optional: date of the status change (defaults to today)
 ) {}

@@ -30,6 +30,9 @@ public class Application {
 
     private LocalDate appliedDate;
 
+    @Enumerated(EnumType.STRING)
+    private Source source; // nullable: older applications have no source
+
     @Column(length = 4000)
     private String generalNotes;
 }

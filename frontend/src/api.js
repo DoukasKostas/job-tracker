@@ -26,3 +26,20 @@ export const updateApplication = (id, data) =>
 
 export const deleteApplication = (id) =>
   request(`/applications/${id}`, { method: "DELETE" });
+
+export const getStatusChanges = (applicationId) =>
+  request(`/applications/${applicationId}/status-changes`);
+
+export const addStatusChange = (applicationId, data) =>
+  request(`/applications/${applicationId}/status-changes`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
+export const updateStatusChange = (id, data) =>
+  request(`/status-changes/${id}`, { method: "PUT", body: JSON.stringify(data) });
+
+export const deleteStatusChange = (id) =>
+  request(`/status-changes/${id}`, { method: "DELETE" });
+export const getSankey = (noReplyDays = 30) =>
+  request(`/stats/sankey?noReplyDays=${noReplyDays}`);
