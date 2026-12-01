@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { createApplication, createCompany } from "./api";
+import { createApplication, createCompany, updateApplication } from "./api";
+import { SOURCES } from "./sources";
 
 const emptyForm = {
   appliedCompanyId: "",
@@ -9,12 +10,35 @@ const emptyForm = {
   salaryMin: "",
   salaryMax: "",
   statusId: "",
+  source: "",
   appliedDate: "",
   generalNotes: "",
+  statusChangedAt: "", // only used when editing and the status changes
 };
 
-export default function ApplicationForm({ companies, statuses, onSaved, onCompanyAdded }) {
-  const [form, setForm] = useState(emptyForm);
+// Fills the form with an existing application (inputs need strings, not null).
+function fromApplication(app) {
+  return {
+    appliedCompanyId: String(app.appliedCompany.id),
+    endClientId: app.endClient ? String(app.endClient.id) : "",
+    position: app.position ?? "",
+    jobUrl: app.jobUrl ?? "",
+    salaryMin: app.salaryMin ?? "",
+    salaryMax: app.salaryMax ?? "",
+    statusId: String(app.status.id),
+    source: app.source ?? "",
+    appliedDate: app.appliedDate ?? "",
+    generalNotes: app.generalNotes ?? "",
+    statusChangedAt: "",
+  };
+}
+
+// `editing` = the application being edited (null/undefined = create a new one).
+export default function ApplicationForm({
+  companies, statuses, onSaved, onCompanyAdded, editing, onCancel,
+}) {
+  const [form, setForm] = useState(editing ? fromApplication(editing) : emptyForm);
+  const statusChanged = editing && Number(form.statusId) !== editing.status.id;
   const [newCompany, setNewCompany] = useState("");
   const [error, setError] = useState(null);
 
@@ -27,7 +51,7 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
     e.preventDefault(); // να μην κάνει reload η σελίδα
     setError(null);
     try {
-      await createApplication({
+      const payload = {
         appliedCompanyId: Number(form.appliedCompanyId),
         endClientId: form.endClientId ? Number(form.endClientId) : null,
         position: form.position,
@@ -36,9 +60,19 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
         salaryMax: form.salaryMax ? Number(form.salaryMax) : null,
         statusId: Number(form.statusId),
         appliedDate: form.appliedDate || null,
+        source: form.source || null,
         generalNotes: form.generalNotes || null,
-      });
-      setForm(emptyForm);
+      };
+      if (editing) {
+        await updateApplication(editing.id, {
+          ...payload,
+          statusChangedAt: statusChanged ? form.statusChangedAt || null : null,
+        });
+        onCancel(); // close the editor
+      } else {
+        await createApplication(payload);
+        setForm(emptyForm);
+      }
       onSaved();
     } catch (err) {
       setError(err.message);
@@ -59,18 +93,20 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
 
   return (
     <div className="card">
-      <h2>Νέα αίτηση</h2>
+      <h2>{editing ? `Edit application: ${editing.position}` : "Νέα αίτηση"}</h2>
 
-      <div className="row">
-        <input
-          placeholder="Νέα εταιρεία (π.χ. Randstad)"
-          value={newCompany}
-          onChange={(e) => setNewCompany(e.target.value)}
-        />
-        <button type="button" onClick={handleAddCompany}>
-          Προσθήκη εταιρείας
-        </button>
-      </div>
+      {!editing && (
+        <div className="row">
+          <input
+            placeholder="Νέα εταιρεία (π.χ. Randstad)"
+            value={newCompany}
+            onChange={(e) => setNewCompany(e.target.value)}
+          />
+          <button type="button" onClick={handleAddCompany}>
+            Προσθήκη εταιρείας
+          </button>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="row">
@@ -94,6 +130,13 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
+
+          <select name="source" value={form.source} onChange={handleChange}>
+            <option value="">Source (LinkedIn, referral...)</option>
+            {SOURCES.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
         </div>
 
         <div className="row">
@@ -101,6 +144,15 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
           <input name="jobUrl" placeholder="Link αγγελίας" value={form.jobUrl} onChange={handleChange} />
           <input name="appliedDate" type="date" value={form.appliedDate} onChange={handleChange} />
         </div>
+
+        {statusChanged && (
+          <div className="row">
+            <label>
+              Date of the status change (empty = today){" "}
+              <input name="statusChangedAt" type="date" value={form.statusChangedAt} onChange={handleChange} />
+            </label>
+          </div>
+        )}
 
         <div className="row">
           <input name="salaryMin" type="number" placeholder="Μισθός από" value={form.salaryMin} onChange={handleChange} />
@@ -115,7 +167,10 @@ export default function ApplicationForm({ companies, statuses, onSaved, onCompan
           rows={3}
         />
 
-        <button type="submit">Αποθήκευση</button>
+        <button type="submit">{editing ? "Save changes" : "Αποθήκευση"}</button>
+        {editing && (
+          <button type="button" onClick={onCancel}>Cancel</button>
+        )}
         {error && <p className="error">{error}</p>}
       </form>
     </div>

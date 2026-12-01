@@ -4,8 +4,10 @@ import com.jobtracker.backend.dto.ApplicationRequest;
 import com.jobtracker.backend.model.Application;
 import com.jobtracker.backend.model.Company;
 import com.jobtracker.backend.model.Status;
+import com.jobtracker.backend.model.StatusChange;
 import com.jobtracker.backend.repository.ApplicationRepository;
 import com.jobtracker.backend.repository.CompanyRepository;
+import com.jobtracker.backend.repository.StatusChangeRepository;
 import com.jobtracker.backend.repository.StatusRepository;
 import com.jobtracker.backend.repository.InterviewRepository;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -24,15 +27,18 @@ public class ApplicationController {
     private final CompanyRepository companies;
     private final StatusRepository statuses;
     private final InterviewRepository interviews;
+    private final StatusChangeRepository statusChanges;
 
     public ApplicationController(ApplicationRepository applications,
                                  CompanyRepository companies,
                                  StatusRepository statuses,
-                                 InterviewRepository interviews) {
+                                 InterviewRepository interviews,
+                                 StatusChangeRepository statusChanges) {
         this.applications = applications;
         this.companies = companies;
         this.statuses = statuses;
         this.interviews = interviews;
+        this.statusChanges = statusChanges;
     }
 
     @GetMapping
@@ -46,15 +52,35 @@ public class ApplicationController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @GetMapping("/{id}/status-changes")
+    public List<StatusChange> history(@PathVariable Long id) {
+        one(id); // 404 if the application does not exist
+        return statusChanges.findByApplicationIdOrderByChangedAtAscIdAsc(id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     public Application create(@Valid @RequestBody ApplicationRequest req) {
-        return applications.save(apply(new Application(), req));
+        Application saved = applications.save(apply(new Application(), req));
+        // First history entry: the application "enters" its starting status.
+        LocalDate date = req.statusChangedAt() != null ? req.statusChangedAt()
+            : saved.getAppliedDate() != null ? saved.getAppliedDate() : LocalDate.now();
+        logChange(saved, null, saved.getStatus(), date);
+        return saved;
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public Application update(@PathVariable Long id, @Valid @RequestBody ApplicationRequest req) {
-        return applications.save(apply(one(id), req));
+        Application app = one(id);
+        Status before = app.getStatus();
+        Application saved = applications.save(apply(app, req));
+        if (!before.getId().equals(saved.getStatus().getId())) {
+            LocalDate date = req.statusChangedAt() != null ? req.statusChangedAt() : LocalDate.now();
+            logChange(saved, before, saved.getStatus(), date);
+        }
+        return saved;
     }
 
     @DeleteMapping("/{id}")
@@ -62,6 +88,7 @@ public class ApplicationController {
     @Transactional
     public void delete(@PathVariable Long id) {
         interviews.deleteByApplicationId(id);
+        statusChanges.deleteByApplicationId(id);
         applications.deleteById(id);
     }
 
@@ -83,6 +110,16 @@ public class ApplicationController {
         a.setStatus(status);
         a.setAppliedDate(req.appliedDate());
         a.setGeneralNotes(req.generalNotes());
+        a.setSource(req.source());
         return a;
+    }
+
+    private void logChange(Application app, Status from, Status to, LocalDate date) {
+        StatusChange change = new StatusChange();
+        change.setApplication(app);
+        change.setFromStatus(from);
+        change.setToStatus(to);
+        change.setChangedAt(date);
+        statusChanges.save(change);
     }
 }
